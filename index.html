@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Water Color Sort - Puzzle Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        .bottle {
+            width: 50px;
+            height: 160px;
+            border: 3px solid var(--glass-border);
+            border-radius: 6px 6px 20px 20px;
+            position: relative;
+            display: flex;
+            flex-direction: column-reverse;
+            background: var(--glass-bg);
+            cursor: pointer;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            z-index: 1;
+            /* Ensure the rotation center is conducive to pouring */
+            transform-origin: center 20%; 
+        }
+
+        .liquid-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column-reverse;
+            overflow: hidden;
+            border-radius: 0 0 17px 17px;
+        }
+
+        .bottle.selected {
+            transform: translateY(-30px);
+            border-color: rgba(255, 255, 255, 0.6);
+            box-shadow: 0 20px 50px rgba(255, 255, 255, 0.15);
+            z-index: 50;
+        }
+
+        .bottle.pouring {
+            z-index: 100;
+            transition: transform 0.6s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+        }
+
+        .bottle.invalid {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+
+        .liquid-segment {
+            width: 100%;
+            height: 25%;
+            transition: height 0.4s ease;
+            position: relative;
+        }
+
+        .liquid-segment::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* The Stream of water falling down */
+        .pour-stream {
+            position: absolute;
+            width: 6px;
+            top: 0;
+            left: 50%;
+            margin-left: -3px;
+            z-index: -1;
+            transform-origin: top center;
+            border-radius: 0 0 4px 4px;
+            box-shadow: 0 0 10px rgba(255,255,255,0.2);
+            pointer-events: none;
+        }
+
+        .screen-overlay {
+            background: rgba(15, 23, 42, 0.98);
+            backdrop-filter: blur(20px);
+            display: flex;
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            opacity: 1;
+            transition: opacity 0.5s ease;
+        }
+
+        .screen-overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .vibrant-btn {
+            background: linear-gradient(135deg, #4f46e5 0%, #9333ea 100%);
+            transition: all 0.2s ease;
+        }
+
+        .vibrant-btn:hover {
+            filter: brightness(1.1);
+            transform: translateY(-2px);
+        }
+
+        .vibrant-btn:active {
+            transform: scale(0.95);
+        }
+
+        .confetti {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            animation: fall 3s linear forwards;
+            border-radius: 2px;
+            z-index: 2000;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <!-- Home Screen -->
+    <div id="home-screen" class="screen-overlay flex-col items-center justify-center text-center p-6">
+        <div class="mb-12">
+            <h1 class="text-5xl sm:text-6xl font-black tracking-tighter mb-4 bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400">
+                WATER COLOR SORT
+            </h1>
+            <p class="text-slate-400 text-lg font-medium">Pour, match, and organize.</p>
+        </div>
+        <button onclick="startGame()" class="vibrant-btn px-16 py-6 rounded-3xl text-3xl font-black shadow-2xl shadow-indigo-500/30 tracking-tight">
+            START GAME
+        </button>
+    </div>
+
+    <!-- Header UI -->
+    <div class="fixed top-0 left-0 w-full p-6 flex justify-between items-center z-10">
+        <div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400">
+                WATER COLOR SORT
+            </h1>
+            <p id="level-display" class="text-slate-400 font-bold uppercase tracking-widest text-xs sm:text-sm">Level 1</p>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="resetLevel()" class="p-3 bg-slate-800/80 rounded-2xl hover:bg-slate-700 transition-all shadow-lg backdrop-blur-md border border-white/5">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button onclick="exitToHome()" class="p-3 bg-slate-800/80 rounded-2xl hover:bg-slate-700 transition-all shadow-lg backdrop-blur-md border border-white/5">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M5 12h14"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Board -->
+    <div id="game-container" class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7 gap-x-10 gap-y-24 items-end justify-center max-w-6xl mx-auto pt-24">
+        <!-- Bottles injected here -->
+    </div>
+
+    <!-- Victory Screen -->
+    <div id="victory-screen" class="screen-overlay hidden flex-col items-center justify-center text-center p-6">
+        <div class="mb-10">
+            <h2 class="text-7xl font-black mb-4 bg-clip-text text-transparent bg-gradient-to-b from-white to-slate-500">EXCELLENT</h2>
+            <p class="text-xl text-indigo-300 font-medium uppercase tracking-widest">Level Complete</p>
+        </div>
+        <button onclick="nextLevel()" class="vibrant-btn px-14 py-5 rounded-3xl text-2xl font-black shadow-2xl shadow-indigo-500/30">
+            CONTINUE
+        </button>
+    </div>
+
+    <!-- Feedback Message -->
+    <div id="message-box" class="fixed bottom-12 left-1/2 transform -translate-x-1/2 bg-white text-slate-950 px-8 py-3 rounded-2xl opacity-0 pointer-events-none transition-all duration-300 text-sm font-black shadow-2xl z-[2000]">
+        CANNOT POUR HERE
+    </div>
+
+    <script>
+        const COLORS = [
+            '#FF3B30', '#800000', '#4B3621', '#001F3F', '#5AC8FA', 
+            '#8E8E93', '#FFFFFF', '#AF52DE', '#FF9500', '#4CD964', 
+            '#FFCC00', '#FF2D55', '#00FFCC', '#5856D6',
+        ];
+
+        let state = {
+            level: 1,
+            bottles: [],
+            selectedIdx: null,
+            maxColorsPerBottle: 4,
+            isWinning: false,
+            isAnimating: false,
+            initialState: []
+        };
+
+        const container = document.getElementById('game-container');
+        const levelDisplay = document.getElementById('level-display');
+        const homeScreen = document.getElementById('home-screen');
+        const victoryScreen = document.getElementById('victory-screen');
+        const messageBox = document.getElementById('message-box');
+
+        function startGame() {
+            homeScreen.classList.add('hidden');
+            createLevel();
+        }
+
+        function exitToHome() {
+            homeScreen.classList.remove('hidden');
+        }
+
+        function showMessage(msg) {
+            messageBox.innerText = msg.toUpperCase();
+            messageBox.style.opacity = '1';
+            messageBox.style.transform = 'translate(-50%, -10px)';
+            setTimeout(() => { 
+                messageBox.style.opacity = '0';
+                messageBox.style.transform = 'translate(-50%, 0)';
+            }, 1500);
+        }
+
+        function createLevel() {
+            const numColors = Math.min(3 + Math.floor(state.level / 1.5), COLORS.length);
+            const numEmpty = 2;
+            const shuffledColors = [...COLORS].sort(() => Math.random() - 0.5);
+            const levelColors = shuffledColors.slice(0, numColors);
+
+            let pool = [];
+            for (let i = 0; i < numColors; i++) {
+                for (let j = 0; j < state.maxColorsPerBottle; j++) {
+                    pool.push(levelColors[i]);
+                }
+            }
+
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+
+            const bottles = [];
+            for (let i = 0; i < numColors; i++) {
+                bottles.push(pool.slice(i * 4, (i + 1) * 4));
+            }
+            for (let i = 0; i < numEmpty; i++) {
+                bottles.push([]);
+            }
+
+            state.bottles = bottles;
+            state.initialState = bottles.map(b => [...b]);
+            state.selectedIdx = null;
+            state.isWinning = false;
+            state.isAnimating = false;
+            
+            render();
+        }
+
+        function render() {
+            container.innerHTML = '';
+            levelDisplay.innerText = `Level ${state.level}`;
+            
+            state.bottles.forEach((colors, idx) => {
+                const bottle = document.createElement('div');
+                bottle.className = `bottle ${state.selectedIdx === idx ? 'selected' : ''}`;
+                bottle.id = `bottle-${idx}`;
+                bottle.onclick = () => handleBottleClick(idx);
+
+                const liquid = document.createElement('div');
+                liquid.className = 'liquid-container';
+
+                colors.forEach(color => {
+                    const segment = document.createElement('div');
+                    segment.className = 'liquid-segment';
+                    segment.style.backgroundColor = color;
+                    if (color.toUpperCase() === '#FFFFFF') {
+                        segment.style.boxShadow = "inset 0 0 10px rgba(0,0,0,0.1)";
+                    }
+                    liquid.appendChild(segment);
+                });
+
+                bottle.appendChild(liquid);
+                container.appendChild(bottle);
+            });
+        }
+
+        function handleBottleClick(idx) {
+            if (state.isWinning || state.isAnimating) return;
+
+            const targetBottle = state.bottles[idx];
+
+            if (state.selectedIdx === null) {
+                if (targetBottle.length > 0) {
+                    state.selectedIdx = idx;
+                    render();
+                }
+            } else {
+                if (state.selectedIdx === idx) {
+                    state.selectedIdx = null;
+                    render();
+                } else {
+                    attemptPour(state.selectedIdx, idx);
+                }
+            }
+        }
+
+        async function attemptPour(fromIdx, toIdx) {
+            const from = state.bottles[fromIdx];
+            const to = state.bottles[toIdx];
+            const colorToMove = from[from.length - 1];
+            
+            const canPour = to.length < state.maxColorsPerBottle && 
+                          (to.length === 0 || to[to.length - 1] === colorToMove);
+
+            if (canPour) {
+                state.isAnimating = true;
+                state.selectedIdx = null;
+                
+                const fromEl = document.getElementById(`bottle-${fromIdx}`);
+                const toEl = document.getElementById(`bottle-${toIdx}`);
+                
+                const fromRect = fromEl.getBoundingClientRect();
+                const toRect = toEl.getBoundingClientRect();
+                
+                // Calculate position to hover over target
+                const deltaX = toRect.left - fromRect.left;
+                const deltaY = toRect.top - fromRect.top;
+                
+                // Fine-tune the "pour position"
+                const tiltAngle = deltaX > 0 ? 80 : -80;
+                // Move the mouth of the pouring bottle to be above the target bottle
+                const offsetX = deltaX + (deltaX > 0 ? -45 : 45);
+                const offsetY = deltaY - 100;
+
+                fromEl.classList.add('pouring');
+                fromEl.style.transform = `translate(${offsetX}px, ${offsetY}px) rotate(${tiltAngle}deg)`;
+
+                // Determine how many layers we are pouring
+                let moveCount = 0;
+                let tempFrom = [...from];
+                while (tempFrom.length > 0 && tempFrom[tempFrom.length - 1] === colorToMove && (to.length + moveCount) < state.maxColorsPerBottle) {
+                    tempFrom.pop();
+                    moveCount++;
+                }
+
+                // Phase 2: Start the stream after bottle tilts
+                setTimeout(() => {
+                    const stream = document.createElement('div');
+                    stream.className = 'pour-stream';
+                    stream.style.backgroundColor = colorToMove;
+                    // Counter-rotate the stream so it always stays vertical
+                    stream.style.transform = `rotate(${-tiltAngle}deg)`;
+                    stream.style.height = '120px';
+                    stream.style.opacity = '1';
+                    
+                    // Anchor the stream to the mouth side based on tilt
+                    if (deltaX > 0) {
+                        stream.style.right = '5px';
+                        stream.style.left = 'auto';
+                    } else {
+                        stream.style.left = '5px';
+                        stream.style.right = 'auto';
+                    }
+                    
+                    fromEl.appendChild(stream);
+
+                    // Phase 3: Update data and return bottle
+                    setTimeout(() => {
+                        for(let i=0; i<moveCount; i++) {
+                            to.push(from.pop());
+                        }
+                        
+                        stream.style.opacity = '0';
+                        fromEl.style.transform = '';
+                        
+                        setTimeout(() => {
+                            fromEl.classList.remove('pouring');
+                            stream.remove();
+                            state.isAnimating = false;
+                            checkWin();
+                            render();
+                        }, 400);
+                    }, 800);
+                }, 400);
+
+            } else {
+                const bottles = document.querySelectorAll('.bottle');
+                bottles[toIdx].classList.add('invalid');
+                setTimeout(() => bottles[toIdx].classList.remove('invalid'), 400);
+                state.selectedIdx = null;
+                render();
+                showMessage(to.length >= state.maxColorsPerBottle ? "Bottle Full" : "Colors don't match");
+            }
+        }
+
+        function checkWin() {
+            const isWon = state.bottles.every(bottle => {
+                if (bottle.length === 0) return true;
+                if (bottle.length === state.maxColorsPerBottle) {
+                    return bottle.every(c => c === bottle[0]);
+                }
+                return false;
+            });
+
+            if (isWon) {
+                state.isWinning = true;
+                setTimeout(showVictory, 500);
+            }
+        }
+
+        function showVictory() {
+            victoryScreen.classList.remove('hidden');
+            createConfetti();
+        }
+
+        function nextLevel() {
+            state.level++;
+            victoryScreen.classList.add('hidden');
+            createLevel();
+        }
+
+        function resetLevel() {
+            if (state.isAnimating) return;
+            state.bottles = state.initialState.map(b => [...b]);
+            state.selectedIdx = null;
+            state.isWinning = false;
+            render();
+        }
+
+        function createConfetti() {
+            for (let i = 0; i < 100; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.top = '-20px';
+                conf.style.backgroundColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+                conf.style.animationDuration = (Math.random() * 2 + 1) + 's';
+                conf.style.animationDelay = (Math.random() * 1) + 's';
+                document.body.appendChild(conf);
+                setTimeout(() => conf.remove(), 4000);
+            }
+        }
+
+        // Initialize display
+        levelDisplay.innerText = `Level ${state.level}`;
+    </script>
+</body>
+</html>
